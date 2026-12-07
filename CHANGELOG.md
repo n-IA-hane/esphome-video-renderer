@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026.12.0-dev
+## 2026.12.0
 
 - Restore exposed P4 video bounds through LVGL when aspect ratio, size or
   position changes. The pending frame remains leased until the background
@@ -39,8 +39,7 @@ selection. Its separate CI job compiles the local frame producer and checks
 that the selected MIPI source is used without VoIP, API, network or camera
 components. The same minimal producer compiled and linked locally with official
 Core 373 and its recommended SDK 5.5.6, using the actual prepared driver source.
-No firmware was uploaded. Remote CI for the unpublished commit remains a
-separate gate.
+No firmware was uploaded.
 
 ## 2026.11.1-dev
 

@@ -4,7 +4,7 @@
 # Adapt panel/backlight wiring before considering a physical deployment.
 substitutions:
   frame_input_build_path: .esphome/build/p4-frame-input
-  mipi_components_source: github://n-IA-hane/esphome-intercom@dev
+  mipi_components_source: github://n-IA-hane/esphome-intercom@main
 
 esphome:
   name: p4-frame-input

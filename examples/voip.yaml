@@ -3,9 +3,9 @@ packages:
   display: !include display-base.yaml
 
 external_components:
-  - source: github://n-IA-hane/esphome-video-renderer@dev
+  - source: github://n-IA-hane/esphome-video-renderer@main
     components: [video_renderer, esp_video_renderer]
-  - source: github://n-IA-hane/esphome-voip-stack@dev
+  - source: github://n-IA-hane/esphome-voip-stack@main
     components: [voip_stack]
 
 wifi:

@@ -4,7 +4,7 @@ packages:
   display: !include display-base.yaml
 
 external_components:
-  - source: github://n-IA-hane/esphome-video-renderer@dev
+  - source: github://n-IA-hane/esphome-video-renderer@main
     components: [video_renderer, esp_video_renderer]
 
 esphome:

@@ -8,9 +8,9 @@ lifetime. Your application owns the image source, display configuration,
 container and page navigation.
 
 **ESP-IDF, ESP32-S3 or ESP32-P4, and LVGL are required.** The coordinated
-development baseline uses the official ESPHome 2026.11.1 release.
+release baseline uses the official ESPHome 2026.11.1 release.
 The default configuration also requires working PSRAM. This repository has its
-own development version in [VERSION](VERSION) and history in
+release version in [VERSION](VERSION) and history in
 [CHANGELOG.md](CHANGELOG.md).
 
 The component works without VoIP, SIP, RTP, Home Assistant, a camera or an HTTP
@@ -26,11 +26,11 @@ Use the independent repository through ESPHome's native
 
 ```yaml
 external_components:
-  - source: github://n-IA-hane/esphome-video-renderer@dev
+  - source: github://n-IA-hane/esphome-video-renderer@main
     components: [video_renderer, esp_video_renderer]
 ```
 
-The `dev` branch tracks development. Pin a reviewed commit when reproducible
+The `main` branch tracks stable releases. Pin a reviewed commit when reproducible
 builds are required. Keep your board's `spi`, `display`, `psram` and
 [LVGL](https://esphome.io/components/lvgl/) declarations, then add:
 
@@ -194,9 +194,9 @@ Load the independent renderer and VoIP sources explicitly:
 
 ```yaml
 external_components:
-  - source: github://n-IA-hane/esphome-video-renderer@dev
+  - source: github://n-IA-hane/esphome-video-renderer@main
     components: [video_renderer, esp_video_renderer]
-  - source: github://n-IA-hane/esphome-voip-stack@dev
+  - source: github://n-IA-hane/esphome-voip-stack@main
     components: [voip_stack]
 
 esp_video_renderer:
