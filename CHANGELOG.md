@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Select image effects 1.2.2 for P4 H.264 conversion, including the pre-v3
+  library on engineering samples. Keep S3 JPEG on esp_jpeg 1.3.2.
+- Accept a local H.264 checkout through `ESPHOME_ESP_H264_SOURCE` for both
+  encoding and decoding. Keep the public default for ordinary installations.
+- Run the host and firmware workflows with ESPHome 2026.12.0b3.
+
 ## 2026.12.0-dev
 
 - Restore exposed P4 video bounds through LVGL when aspect ratio, size or

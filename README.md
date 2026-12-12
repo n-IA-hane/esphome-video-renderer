@@ -7,8 +7,8 @@ pixel transaction. The renderer owns decoder resources, scheduling and input
 lifetime. Your application owns the image source, display configuration,
 container and page navigation.
 
-**ESP-IDF, ESP32-S3 or ESP32-P4, and LVGL are required.** The coordinated
-development baseline uses the official ESPHome 2026.11.1 release.
+**ESP-IDF, ESP32-S3 or ESP32-P4, and LVGL are required.** Development CI
+uses ESPHome 2026.12.0b3 with its recommended ESP-IDF 6.1.1.
 The default configuration also requires working PSRAM. This repository has its
 own development version in [VERSION](VERSION) and history in
 [CHANGELOG.md](CHANGELOG.md).
@@ -241,12 +241,21 @@ There is no second P4 `lv_image` presentation path. Renderer IDs and
 `attach_video_container` are unchanged; the redundant `display_rotation` field
 is accepted with a deprecation warning because rotation belongs to the display.
 
-The current coordinated P4 provider is a minimal adaptation of official ESPHome
-MIPI commit `c6f330458a2da2f64788487486bd6d0f8749fafd`, whose base matches
-the recorded ESPHome baseline. Profiles follow ESPHome's recommended SDK;
-exact supported SDK tags receive checksummed official build-local fixes
-rather than a framework pin.
-This source contract does not by itself qualify a physical panel or codec rate.
+The coordinated P4 provider supplies the public MIPI transform API. Profiles
+follow ESPHome's recommended SDK. The display provider applies build-local
+backports only to SDK versions with a matching source checksum.
+
+The P4 H.264 path uses `esp_image_effects` 1.2.2 for I420 conversion.
+The engineering-sample board selects the pre-v3 P4 library. JPEG builds
+omit both the H.264 codec and the image effects library.
+
+The default H.264 provider remains the published
+[SPIRAM-capable fork revision](https://github.com/n-IA-hane/esp-h264-component/commit/176cda67716c24deef0e76e4451048981e154bd4).
+To test a different checkout locally, set `ESPHOME_ESP_H264_SOURCE` to its
+repository root containing `esp_h264/idf_component.yml`. Both the producer
+and renderer use that checkout. For duplex P4 builds, use a checkout with
+`ESP_H264_HW_ENCODER_PREFER_DB_SPIRAM` support to preserve internal DMA
+memory for concurrent audio. Unset the variable to restore the public source.
 
 ## Development and validation
 
@@ -260,7 +269,7 @@ python -m venv .venv
 .venv/bin/python -m esphome compile examples/standalone.yaml
 ```
 
-The five focused test modules exercise the production renderer's threaded
+The focused test modules exercise the production renderer's threaded
 lifecycle, stale generations and borrowed-buffer lifetime, refresh handoff and
 sustained input, admission jitter/clock wrap/overload, bounded malformed-JPEG
 rejection and native/half/quarter decode planning. Configuration tests generate
@@ -271,12 +280,11 @@ need a separate actual VoIP Stack checkout and skip explicitly when it is absent
 VOIP_STACK_SOURCE=../esphome-voip-stack .venv/bin/python -m pytest -q
 ```
 
-`VOIP_STACK_SOURCE` points to the repository root, not its components directory.
-CI fetches that optional dependency and executes the tests against its real
-header; it also compiles and links the standalone ESP32-S3 display fixture with
-ESPHome 2026.10.0. The renderer source is never replaced by a test implementation.
-Host mocks model RTOS, decoder and display boundaries; physical scheduling,
-ROM execution and panel output still require identified hardware.
+`VOIP_STACK_SOURCE` points to the repository root. CI fetches that optional
+dependency, tests its real header and builds the standalone S3 and P4 examples
+with the same ESPHome version. Host mocks model RTOS, decoder and display
+boundaries. Physical scheduling, ROM execution and panel output still require
+identified hardware.
 
 For independent pixels and sanitizers, use the official component downloaded by
 the SDK build:

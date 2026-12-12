@@ -173,7 +173,7 @@ async def to_code(config):
         # esp_h264 decodes to planar I420. Use Espressif's cache-aligned P4
         # conversion kernel for the PPA-native O_UYY_E_VYY layout instead of
         # walking every luma/chroma byte in application C++.
-        add_idf_component(name="espressif/esp_image_effects", ref="1.1.0")
+        add_idf_component(name="espressif/esp_image_effects", ref="1.2.2")
         add_idf_sdkconfig_option("CONFIG_ESP_H264_DECODER_IRAM", True)
         # Espressif's dual-task tinyH264 path can lose its filter-task
         # notification on otherwise valid live Baseline streams

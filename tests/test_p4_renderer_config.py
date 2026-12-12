@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,6 +53,20 @@ def test_p4_encoded_pixels_use_the_display_owned_capability(tmp_path, codec, cap
     assert "lv_image_create(" not in cpp
     assert "lv_image_set_src(" not in cpp
     assert not list(generated.rglob("sip_transport.cpp"))
+    dependencies = yaml.safe_load((generated / "idf_component.yml").read_text())["dependencies"]
+    assert "espressif/esp_jpeg" not in dependencies
+    if codec == "jpeg":
+        assert "espressif/esp_h264" not in dependencies
+        assert "espressif/esp_image_effects" not in dependencies
+    else:
+        assert dependencies["espressif/esp_image_effects"] == {"version": "1.2.2"}
+        codec_root = Path(dependencies["espressif/esp_h264"]["path"])
+        if source := os.environ.get("ESPHOME_ESP_H264_SOURCE"):
+            assert codec_root == Path(source).expanduser().resolve() / "esp_h264"
+        assert (codec_root / "idf_component.yml").is_file()
+        sdk = (generated.parent / "sdkconfig.p4-frame-input").read_text()
+        assert "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y" in sdk
+        assert "CONFIG_ESP_H264_DUAL_TASK=n" in sdk
 
 
 def test_p4_scale_fits_bounds_and_rgb565_byte_budget(tmp_path):

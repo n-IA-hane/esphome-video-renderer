@@ -1,4 +1,5 @@
-esphome==2026.11.0
+# ESPHome 2026.12.0b3
+esphome @ https://github.com/esphome/esphome/archive/ab3a972e4143dc1e7255253b0943829ee3fae25b.tar.gz
 pytest==9.0.3
 ruff==0.15.21
 Pillow==13.0.0
