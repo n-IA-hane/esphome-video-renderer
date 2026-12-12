@@ -8,6 +8,7 @@
 #include "esphome/core/component.h"
 #include "jpeg_decoder.h"
 #include "jpeg_frame.h"
+#include "s3_jpeg.h"
 #include "esphome/components/video_renderer/video_renderer.h"
 #include "lvgl.h"
 #include <atomic>
@@ -108,6 +109,7 @@ protected:
   static void worker_entry_(void *ctx);
   void worker_();
   bool decode_(int input, int surface);
+  bool decode_standard_(const Input &input, Surface &surface, const JpegDecodePlan &plan);
   void clear_pending_(); // mutex held; an in-flight decoder retains its input
   void release_setup_resources_(); // only before the worker has been started
   static void refresh_ready_(lv_event_t *event);
@@ -127,6 +129,10 @@ protected:
   TaskHandle_t worker_handle_{nullptr};
   StackType_t *worker_stack_{nullptr};
   StaticTask_t worker_control_{};
+#ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
+  S3JpegDecoder s3_decoder_;
+  std::atomic<uint32_t> new_jpeg_frames_{0}, fallback_frames_{0};
+#endif
   uint8_t *decoder_workspace_{nullptr};
   std::atomic<bool> prepared_{false}, active_{false}, stopping_{false};
   std::atomic<bool> visible_{false}, presentation_in_flight_{false},

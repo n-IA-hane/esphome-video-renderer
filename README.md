@@ -164,6 +164,23 @@ For example, a 320x240 renderer with both input limits set to 800 can receive
 buffers, RGB565 surfaces and worker remain the same size. A larger input raises
 decode work even though it does not reserve a larger decoded surface.
 
+For an ESP32-S3 comparison build only, add
+`-DUSE_ESP_VIDEO_RENDERER_NEW_JPEG` to `esphome.build_flags`. This adds
+[esp_new_jpeg 1.0.2](https://components.espressif.com/components/espressif/esp_new_jpeg/versions/1.0.2/readme)
+alongside the standard decoder. The worker opens one decoder for the first
+compatible geometry per generation. It writes little-endian RGB565 into
+the same aligned back surface, retaining the native, half or quarter size.
+Inputs and outputs must have both dimensions divisible by eight for this
+path. Other sizes and geometry changes use the standard decoder. A vendor
+failure also retries the frame on the standard path and disables the
+experimental decoder for the rest of that generation.
+
+The vendor estimates about 10 kB of additional decoder DRAM. The standard
+workspace stays reserved. Use `dump_state()` to check successful experimental
+decodes and standard attempts. Compare the same frames, color bars, heap,
+frame age and concurrent audio against a build without the flag. Hardware
+performance and pixel fidelity still require verification.
+
 One worker blocks on notifications when idle. It owns two JPEG slots, and keeps
 only the latest queued image while an in-flight decode retains its own slot.
 Two RGB565 surfaces separate decoder output from display input. A decoded back

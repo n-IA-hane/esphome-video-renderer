@@ -63,9 +63,11 @@ RENDERER
 """
 
 
-def generate(tmp_path, extra="", renderer="", components=""):
+def generate(tmp_path, extra="", renderer="", components="", new_jpeg=False):
     text = BASE.replace("source: SOURCE", "source: " + str(ROOT / "esphome/components"))
     text = text.replace("BUILD_PATH", str(tmp_path / "build"))
+    if new_jpeg:
+        text = text.replace("  name: jpeg-renderer-test", "  name: jpeg-renderer-test\n  build_flags: [-DUSE_ESP_VIDEO_RENDERER_NEW_JPEG]")
     voip_source = ""
     if components:
         dependency = os.environ.get("VOIP_STACK_SOURCE")
@@ -74,7 +76,7 @@ def generate(tmp_path, extra="", renderer="", components=""):
         source = Path(dependency).resolve() / "esphome/components"
         assert (source / "voip_stack/__init__.py").is_file()
         voip_source = f"\n  - source: {source}\n    components: [voip_stack]"
-    text = text.replace("VOIP_SOURCE", voip_source).replace("RENDERER", renderer) + extra
+    text = text.replace("VOIP_SOURCE", voip_source).replace("\nRENDERER\n", f"\n{renderer}\n") + extra
     config = tmp_path / "renderer.yaml"
     config.write_text(text)
     result = subprocess.run([
@@ -98,6 +100,25 @@ def test_renderer_standalone_has_no_sip_dependency(tmp_path):
     manifest = yaml.safe_load(next(tmp_path.rglob("idf_component.yml")).read_text())
     assert manifest["dependencies"]["espressif/esp_jpeg"]["version"] == "1.3.2"
     assert "espressif/esp_new_jpeg" not in manifest["dependencies"]
+
+
+def test_s3_experimental_build_keeps_standard_decoder_for_fallback(tmp_path):
+    result = generate(tmp_path, new_jpeg=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = yaml.safe_load(next(tmp_path.rglob("idf_component.yml")).read_text())
+    assert manifest["dependencies"]["espressif/esp_jpeg"]["version"] == "1.3.2"
+    assert manifest["dependencies"]["espressif/esp_new_jpeg"]["version"] == "1.0.2"
+    assert next(tmp_path.rglob("s3_jpeg.h")).is_file()
+    assert "-DUSE_ESP_VIDEO_RENDERER_NEW_JPEG" in (tmp_path / "build/CMakeLists.txt").read_text()
+
+
+def test_experimental_build_rejects_p4(tmp_path, monkeypatch):
+    profile = BASE.replace("esp32-s3-devkitc-1", "esp32-p4-evboard").replace("esp32s3", "esp32p4")
+    profile = profile.replace("mode: octal", "mode: hex").replace("speed: 80MHz", "speed: 200MHz")
+    monkeypatch.setitem(globals(), "BASE", profile)
+    result = generate(tmp_path, new_jpeg=True)
+    assert result.returncode != 0
+    assert "esp_new_jpeg renderer requires ESP32-S3" in result.stdout + result.stderr
 
 
 def test_explicit_decode_input_preserves_small_output_surfaces(tmp_path):

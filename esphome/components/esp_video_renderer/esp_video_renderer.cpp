@@ -136,6 +136,9 @@ bool EspVideoRenderer::set_active(bool active) {
     return true;
   this->generation_.fetch_add(1, std::memory_order_acq_rel);
   if (!active) {
+#ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
+    xTaskNotifyGive(this->worker_handle_);
+#endif
     this->visible_.store(false, std::memory_order_release);
     this->ended_pending_.store(true, std::memory_order_release);
   }
@@ -243,6 +246,10 @@ void EspVideoRenderer::worker_entry_(void *ctx) {
 void EspVideoRenderer::worker_() {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+#ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
+    if (!this->active_.load(std::memory_order_acquire))
+      this->s3_decoder_.close();
+#endif
     if (this->stopping_.load(std::memory_order_acquire))
       break;
     for (;;) {
@@ -279,6 +286,9 @@ void EspVideoRenderer::worker_() {
         break;
     }
   }
+#ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
+  this->s3_decoder_.close();
+#endif
   // The preallocated arena follows the same shutdown lifetime as the surfaces.
   xSemaphoreGive(this->stopped_);
   vTaskDelete(nullptr);
@@ -295,6 +305,22 @@ bool EspVideoRenderer::decode_(int input_index, int surface_index) {
     this->decode_errors_.fetch_add(1, std::memory_order_relaxed);
     return false;
   }
+  bool decoded = false;
+#ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
+  decoded = this->s3_decoder_.decode(plan, input.generation, input.data, input.size, surface.data,
+                                     this->surface_capacity_);
+  (decoded ? this->new_jpeg_frames_ : this->fallback_frames_).fetch_add(1, std::memory_order_relaxed);
+#endif
+  if (!decoded && !this->decode_standard_(input, surface, plan))
+    return false;
+  surface.width = plan.output.width;
+  surface.height = plan.output.height;
+  this->decoded_.fetch_add(1, std::memory_order_relaxed);
+  update_max(this->decode_max_us_, micros() - started);
+  return true;
+}
+
+bool EspVideoRenderer::decode_standard_(const Input &input, Surface &surface, const JpegDecodePlan &plan) {
   esp_jpeg_image_cfg_t config{};
   config.indata = input.data;
   config.indata_size = input.size;
@@ -312,10 +338,6 @@ bool EspVideoRenderer::decode_(int input_index, int surface_index) {
     this->decode_errors_.fetch_add(1, std::memory_order_relaxed);
     return false;
   }
-  surface.width = info.width;
-  surface.height = info.height;
-  this->decoded_.fetch_add(1, std::memory_order_relaxed);
-  update_max(this->decode_max_us_, micros() - started);
   return true;
 }
 
@@ -403,6 +425,10 @@ EspVideoRenderer::Stats EspVideoRenderer::get_stats() const {
 }
 
 void EspVideoRenderer::dump_state() const {
+#ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
+  ESP_LOGI(TAG, "Decoded by esp_new_jpeg / attempted by esp_jpeg: %u/%u",
+           static_cast<unsigned>(this->new_jpeg_frames_.load()), static_cast<unsigned>(this->fallback_frames_.load()));
+#endif
   [[maybe_unused]] const auto stats = this->get_stats();
   ESP_LOGI(TAG,
            "Frames admitted/replaced/rejected: %u/%u/%u, decoded/errors/LVGL: "

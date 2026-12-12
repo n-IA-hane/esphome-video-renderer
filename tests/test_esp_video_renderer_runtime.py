@@ -10,7 +10,7 @@ SOURCE = ROOT / "esphome/components/esp_video_renderer"
 
 
 @pytest.mark.parametrize("psram", [True, False])
-@pytest.mark.parametrize("scenario", [0, 1, 2, 3], ids=["lifecycle", "pending-handoff", "continuous-producer", "explicit-input"])
+@pytest.mark.parametrize("scenario", [0, 1, 2, 3, 4], ids=["lifecycle", "pending-handoff", "continuous-producer", "explicit-input", "s3-decoder"])
 def test_borrowed_jpeg_generations_and_display_surface_lifetime(tmp_path, psram, scenario):
     headers = {
         "esphome/core/defines.h": "#pragma once\n#define USE_ESP_IDF\n",
@@ -123,6 +123,37 @@ inline void lv_obj_set_size(lv_obj_t*,unsigned,unsigned){} inline void lv_obj_in
 inline void refresh_ready(lv_display_t&d){lv_event_t e{d.ctx};d.callback(&e);}
 """,
     }
+    if scenario == 4:
+        headers["esphome/core/defines.h"] += "#define USE_ESP_VIDEO_RENDERER_NEW_JPEG\n"
+        headers["esp_jpeg_dec.h"] = r"""
+#pragma once
+#include <cstdint>
+#include <cstring>
+struct jpeg_dec_header_info_t { uint16_t width,height; };
+struct jpeg_dec_config_t { int output_type; jpeg_dec_header_info_t scale; };
+#define DEFAULT_JPEG_DEC_CONFIG() {}
+constexpr int JPEG_PIXEL_FORMAT_RGB565_LE=15, JPEG_ERR_OK=0;
+struct jpeg_dec_io_t { uint8_t *inbuf;int inbuf_len;uint8_t *outbuf;int out_size; };
+using jpeg_dec_handle_t=jpeg_dec_config_t*;
+inline int opens=0,closes=0,processes=0,mode=0;
+inline jpeg_dec_config_t active_config;
+inline int jpeg_dec_open(jpeg_dec_config_t *cfg,jpeg_dec_handle_t *handle){
+ assert(cfg->output_type==JPEG_PIXEL_FORMAT_RGB565_LE && opens==closes);
+ ++opens;active_config=*cfg;*handle=&active_config;return 0;
+}
+inline int jpeg_dec_parse_header(jpeg_dec_handle_t h,jpeg_dec_io_t *io,jpeg_dec_header_info_t *out){
+ assert(io->inbuf_len==28 && io->outbuf==nullptr);
+ *out=h->scale.width?h->scale:jpeg_dec_header_info_t{io->inbuf[10],io->inbuf[8]};
+ assert(out->height==8&&out->width==8);mode=io->inbuf[25];
+ if(mode==2)out->height++;return 0;
+}
+inline int jpeg_dec_get_outbuf_len(jpeg_dec_handle_t,int *size){*size=mode==3?256:128;return 0;}
+inline int jpeg_dec_process(jpeg_dec_handle_t,jpeg_dec_io_t *io){
+ assert((uintptr_t(io->outbuf)&15)==0);++processes;memset(io->outbuf,0xa5,128);
+ io->out_size=mode==4?126:128;return mode==5?-1:0;
+}
+inline int jpeg_dec_close(jpeg_dec_handle_t){++closes;return 0;}
+"""
     for name, body in headers.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -158,6 +189,27 @@ int main(int argc,char**argv){
  lv_display_t display;lv_obj_t container{&display};r.attach_video_container(&container);
  uint8_t a[]={0xff,0xd8,0xff,0xc0,0,11,8,0,8,0,8,1,1,0x11,0,
               0xff,0xda,0,8,1,1,0,0,63,0,11,0xff,0xd9};
+#ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
+ auto present=[&](uint8_t w,uint8_t h,uint8_t marker,bool accelerated){
+   a[8]=h;a[10]=w;a[25]=marker;fake_ms+=500;assert(r.submit_jpeg(a,sizeof a));
+   wait_pending(r);wait_parked();r.loop();
+   assert(image.src->data[0]==(accelerated?0xa5:marker));refresh_ready(display);
+ };
+ assert(r.start());present(8,8,1,true);present(8,8,1,true);
+ assert(opens==1 && processes==2 && active_config.scale.width==0);
+ present(16,16,1,false);present(32,24,1,false);
+ assert(opens==1 && processes==2);
+ for(uint8_t failure=2;failure<=5;failure++){
+   r.stop();r.loop();wait_parked();assert(opens==closes);
+   assert(r.start());auto width=failure%2?16:32;present(width,width,1,true);
+   assert(active_config.scale.width==8 && active_config.scale.height==8);
+   auto before=processes;present(width,width,failure,false);
+   assert(processes==before+(failure>=4));assert(opens==closes);
+   present(width,width,1,false);assert(opens==closes);
+ }
+ assert(opens==5&&allocation_count==6&&r.errors()==0);
+ r.on_shutdown();join_tasks();r.release_setup_resources_();return 0;
+#endif
  if(scenario==3){
   auto caps=r.get_capabilities();
   assert(caps.preferred.width==320&&caps.preferred.height==240);
