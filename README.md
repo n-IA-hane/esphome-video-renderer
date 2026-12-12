@@ -7,7 +7,7 @@ pixel transaction. The renderer owns decoder resources, scheduling and input
 lifetime. Your application owns the image source, display configuration,
 container and page navigation.
 
-**ESP-IDF, ESP32-S3 or ESP32-P4, and LVGL are required.** Development CI
+**ESPHome 2026.12.0 or newer, ESP-IDF, ESP32-S3 or ESP32-P4, and LVGL are required.** Development CI
 uses ESPHome 2026.12.0b3 with its recommended ESP-IDF 6.1.1.
 The default configuration also requires working PSRAM. This repository has its
 own development version in [VERSION](VERSION) and history in

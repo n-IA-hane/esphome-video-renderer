@@ -79,6 +79,7 @@ def _validate_dimensions(config):
     return config
 
 CONFIG_SCHEMA = cv.All(
+    cv.require_esphome_version(2026, 12, 0),
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(P4VideoRenderer),

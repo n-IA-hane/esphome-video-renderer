@@ -10,7 +10,7 @@ from esphome.components import esp32
 from esphome.core import CORE, EsphomeError
 
 CODEOWNERS = ["@n-IA-hane"]
-CONFIG_SCHEMA = cv.Schema({})
+CONFIG_SCHEMA = cv.All(cv.require_esphome_version(2026, 12, 0), cv.Schema({}))
 ns = cg.esphome_ns.namespace("video_renderer")
 EncodedFrameRenderer = ns.class_("EncodedFrameRenderer")
 

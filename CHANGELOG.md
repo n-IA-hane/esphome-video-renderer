@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Require ESPHome 2026.12.0 or newer for standalone renderers.
 - Select image effects 1.2.2 for P4 H.264 conversion, including the pre-v3
   library on engineering samples. Keep S3 JPEG on esp_jpeg 1.3.2.
 - Accept a local H.264 checkout through `ESPHOME_ESP_H264_SOURCE` for both
