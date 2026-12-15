@@ -44,6 +44,8 @@ def test_p4_encoded_pixels_use_the_display_owned_capability(tmp_path, codec, cap
         return
     assert result.returncode == 0, result.stdout + result.stderr
     generated = tmp_path / "build/src"
+    defines = (generated / "esphome/core/defines.h").read_text()
+    assert "USE_P4_VIDEO_RENDERER_SHARED_JPEG" not in defines
     main = (generated / "main.cpp").read_text()
     component = generated / "esphome/components/p4_video_renderer"
     presentation = (component / "p4_presentation.cpp").read_text()

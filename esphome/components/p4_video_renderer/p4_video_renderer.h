@@ -183,6 +183,9 @@ protected:
   size_t rx_au_capacity_{0};
 #endif
 #ifdef USE_P4_VIDEO_RENDERER_JPEG
+#ifdef USE_P4_VIDEO_RENDERER_SHARED_JPEG
+  friend jpeg_decoder_handle_t idle_jpeg_decoder();
+#endif
   jpeg_decoder_handle_t jpeg_decoder_{nullptr};
   jpeg_decode_cfg_t jpeg_decode_config_{};
   video_renderer::JpegFrameInfo rx_au_jpeg_info_{};

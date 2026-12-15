@@ -168,6 +168,8 @@ async def to_code(config):
         # physical JPEG codec. Keep both directions hardware accelerated and
         # let the driver's codec mutex time-slice them frame by frame.
         cg.add_define("USE_P4_VIDEO_RENDERER_JPEG")
+        if "lvgl_media" in CORE.config:
+            cg.add_define("USE_P4_VIDEO_RENDERER_SHARED_JPEG")
     else:
         cg.add_define("USE_P4_VIDEO_RENDERER_H264")
         video_renderer.add_h264_component()

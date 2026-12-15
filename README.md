@@ -19,6 +19,14 @@ server. Adapters in
 same renderer to that component's video sink.
 There is one rendering implementation in both configurations.
 
+## Sharing the P4 JPEG decoder with LVGL Media
+
+When both components are present, [LVGL Media](https://github.com/n-IA-hane/esphome-lvgl-media)
+can use the renderer’s existing hardware decoder between video sessions.
+A prepared session reserves the decoder until the video worker releases its
+last frame. During that time the clip player can decode in software. Each
+component keeps its own pixel buffers. No additional YAML is needed.
+
 ## Install and display JPEG images
 
 Use the independent repository through ESPHome's native

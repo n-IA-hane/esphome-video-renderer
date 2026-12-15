@@ -15,6 +15,21 @@ namespace esphome::p4_video_renderer {
 
 static const char *const TAG = "p4_video_renderer";
 
+#ifdef USE_P4_VIDEO_RENDERER_SHARED_JPEG
+// Setup, shutdown and synchronous LVGL paints run on the main loop.
+// IDF serializes codec transactions. A prepared call takes priority even
+// before its first frame, and the worker may still own a frame after hangup.
+static P4VideoRenderer *jpeg_owner = nullptr;
+
+jpeg_decoder_handle_t idle_jpeg_decoder() {
+  auto *owner = jpeg_owner;
+  if (owner == nullptr || owner->rx_session_prepared_.load(std::memory_order_acquire) ||
+      owner->rx_slot_state_.load(std::memory_order_acquire) != 0)
+    return nullptr;
+  return owner->jpeg_decoder_;
+}
+#endif
+
 namespace {
 
 #ifdef USE_P4_VIDEO_RENDERER_JPEG
@@ -111,10 +126,16 @@ void P4VideoRenderer::setup() {
     this->mark_failed();
     return;
   }
+#ifdef USE_P4_VIDEO_RENDERER_SHARED_JPEG
+  jpeg_owner = this;
+#endif
   this->disable_loop();
 }
 
 void P4VideoRenderer::on_shutdown() {
+#ifdef USE_P4_VIDEO_RENDERER_SHARED_JPEG
+  jpeg_owner = nullptr;
+#endif
   this->rx_session_prepared_.store(false, std::memory_order_release);
   this->rx_active_.store(false, std::memory_order_release);
   this->rx_session_generation_.fetch_add(1, std::memory_order_acq_rel);

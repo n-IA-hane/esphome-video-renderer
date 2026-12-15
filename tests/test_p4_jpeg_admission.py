@@ -20,7 +20,7 @@ def admission_binary(tmp_path_factory, request):
     source = (ROOT / "esphome/components/p4_video_renderer/p4_video_renderer.cpp").read_text()
     methods = "\n".join(method(source, signature) for signature in (
         "bool P4VideoRenderer::set_active(", "bool P4VideoRenderer::submit_frame(",
-        "void P4VideoRenderer::stop()",
+        "void P4VideoRenderer::stop()", "jpeg_decoder_handle_t idle_jpeg_decoder()",
     ))
     code = r'''
 #include <algorithm>
@@ -38,6 +38,7 @@ void* tracked_copy(void*to,const void*from,size_t size){++copies;return std::mem
 #define memcpy tracked_copy
 void xTaskNotifyGive(void*){++notifications;}
 constexpr int pdTRUE=1;int xSemaphoreTake(void*,int){return pdTRUE;}void xSemaphoreGive(void*){}
+using jpeg_decoder_handle_t = void *;
 class P4VideoRenderer : public video_renderer::EncodedFrameRenderer {
  public:
   std::atomic<bool>rx_running_{true},rx_active_{false},rx_session_prepared_{true};
@@ -55,8 +56,10 @@ class P4VideoRenderer : public video_renderer::EncodedFrameRenderer {
   bool start()override{return true;}bool set_active(bool)override;void stop()override;
   bool submit_frame(const video_renderer::EncodedFrame&)override;
   void enable_loop_soon_any_context(){}void dump_state()const{}
+  jpeg_decoder_handle_t jpeg_decoder_{this};
   void consume_slot(){rx_slot_state_.store(0);}
 };
+static P4VideoRenderer *jpeg_owner=nullptr;
 @METHODS@
 int main(int argc,char**argv){
  assert(argc==2);const std::string scenario=argv[1];P4VideoRenderer renderer;
@@ -96,6 +99,24 @@ int main(int argc,char**argv){
   assert(renderer.set_active(false));clock_us=1000000;assert(!renderer.submit_frame(frame));assert(releases==1);
   renderer.stop();assert(releases==1&&!renderer.set_active(true));return 0;
  }
+ if(scenario=="shared-decoder"){
+  assert(!idle_jpeg_decoder());
+  jpeg_owner=&renderer;
+  assert(!idle_jpeg_decoder());
+  assert(renderer.submit_frame(frame));
+  renderer.rx_slot_state_.store(2);
+  renderer.stop();
+  assert(!idle_jpeg_decoder());
+  renderer.consume_slot();
+  assert(idle_jpeg_decoder()==renderer.jpeg_decoder_);
+  assert(renderer.prepare(renderer.get_capabilities().preferred));
+  assert(!idle_jpeg_decoder());
+  renderer.stop();
+  assert(idle_jpeg_decoder()==renderer.jpeg_decoder_);
+  jpeg_owner=nullptr;
+  assert(!idle_jpeg_decoder());
+  return 0;
+ }
  if(scenario=="restart"){
   assert(renderer.submit_frame(frame));renderer.consume_slot();assert(!renderer.submit_frame(frame));
   assert(renderer.set_active(false));renderer.prepare({video_renderer::Codec::JPEG,320,240,20});
@@ -121,7 +142,7 @@ int main(int argc,char**argv){
 
 @pytest.mark.parametrize("scenario", [
     "valid", "missing", "backwards", "wrap", "burst", "busy-preserves-credit",
-    "lease-rejections", "restart",
+    "lease-rejections", "restart", "shared-decoder",
 ])
 def test_jpeg_work_is_capped_before_copy_without_taking_rejected_leases(admission_binary, scenario):
     result = subprocess.run([str(admission_binary), scenario], capture_output=True, text=True, timeout=8)
