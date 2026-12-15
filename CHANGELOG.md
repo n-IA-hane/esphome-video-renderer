@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Let [LVGL Media](README.md#sharing-the-p4-jpeg-decoder-with-lvgl-media)
+  use the P4 hardware JPEG decoder between video sessions. Preparing a session
+  reserves the decoder until the video worker releases its last frame.
+  Clips can continue in software without any YAML changes.
 - Require ESPHome 2026.12.0 or newer for standalone renderers.
 - Select image effects 1.2.2 for P4 H.264 conversion, including the pre-v3
   library on engineering samples. Keep S3 JPEG on esp_jpeg 1.3.2.
@@ -48,8 +52,7 @@ selection. Its separate CI job compiles the local frame producer and checks
 that the selected MIPI source is used without VoIP, API, network or camera
 components. The same minimal producer compiled and linked locally with official
 Core 373 and its recommended SDK 5.5.6, using the actual prepared driver source.
-No firmware was uploaded. Remote CI for the unpublished commit remains a
-separate gate.
+No firmware was uploaded.
 
 ## 2026.11.1-dev
 
