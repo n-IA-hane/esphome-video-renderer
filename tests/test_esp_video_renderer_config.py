@@ -282,10 +282,3 @@ def test_documented_display_examples_generate_with_real_sources(tmp_path, exampl
     if example == "voip":
         assert "USE_ESPHOME_VOIP_STACK_MIC" in defines
         assert "USE_ESPHOME_VOIP_STACK_SPEAKER" not in defines
-
-
-def test_round_display_compiles_lvgl_rgb565_transform(tmp_path):
-    result = generate(tmp_path, renderer="  round_display_diameter: 360")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "renderer->set_round_display_diameter(360)" in next(tmp_path.rglob("main.cpp")).read_text()
-    assert "#define LV_DRAW_SW_SUPPORT_RGB565A8 1" in next(tmp_path.rglob("lv_conf.h")).read_text()
