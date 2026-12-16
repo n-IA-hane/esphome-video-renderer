@@ -99,10 +99,11 @@ def test_renderer_standalone_has_no_sip_dependency(tmp_path):
     assert not list(tmp_path.rglob("sip_transport.cpp"))
     manifest = yaml.safe_load(next(tmp_path.rglob("idf_component.yml")).read_text())
     assert manifest["dependencies"]["espressif/esp_jpeg"]["version"] == "1.3.2"
-    assert "espressif/esp_new_jpeg" not in manifest["dependencies"]
+    assert manifest["dependencies"]["espressif/esp_new_jpeg"]["version"] == "1.0.2"
+    assert "-DUSE_ESP_VIDEO_RENDERER_NEW_JPEG" in (tmp_path / "build/CMakeLists.txt").read_text()
 
 
-def test_s3_experimental_build_keeps_standard_decoder_for_fallback(tmp_path):
+def test_s3_legacy_build_flag_still_works(tmp_path):
     result = generate(tmp_path, new_jpeg=True)
     assert result.returncode == 0, result.stdout + result.stderr
     manifest = yaml.safe_load(next(tmp_path.rglob("idf_component.yml")).read_text())
@@ -112,13 +113,21 @@ def test_s3_experimental_build_keeps_standard_decoder_for_fallback(tmp_path):
     assert "-DUSE_ESP_VIDEO_RENDERER_NEW_JPEG" in (tmp_path / "build/CMakeLists.txt").read_text()
 
 
-def test_experimental_build_rejects_p4(tmp_path, monkeypatch):
+@pytest.mark.parametrize("legacy_flag", [False, True])
+def test_p4_software_renderer_keeps_standard_decoder(tmp_path, monkeypatch, legacy_flag):
     profile = BASE.replace("esp32-s3-devkitc-1", "esp32-p4-evboard").replace("esp32s3", "esp32p4")
     profile = profile.replace("mode: octal", "mode: hex").replace("speed: 80MHz", "speed: 200MHz")
     monkeypatch.setitem(globals(), "BASE", profile)
-    result = generate(tmp_path, new_jpeg=True)
-    assert result.returncode != 0
-    assert "esp_new_jpeg renderer requires ESP32-S3" in result.stdout + result.stderr
+    result = generate(tmp_path, new_jpeg=legacy_flag)
+    if legacy_flag:
+        assert result.returncode != 0
+        assert "esp_new_jpeg renderer requires ESP32-S3" in result.stdout + result.stderr
+        return
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = yaml.safe_load(next(tmp_path.rglob("idf_component.yml")).read_text())
+    assert "espressif/esp_new_jpeg" not in manifest["dependencies"]
+    assert "espressif/esp_jpeg" in manifest["dependencies"]
+    assert "USE_ESP_VIDEO_RENDERER_NEW_JPEG" not in (tmp_path / "build/CMakeLists.txt").read_text()
 
 
 def test_explicit_decode_input_preserves_small_output_surfaces(tmp_path):

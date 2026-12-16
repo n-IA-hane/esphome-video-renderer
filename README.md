@@ -8,7 +8,7 @@ lifetime. Your application owns the image source, display configuration,
 container and page navigation.
 
 **ESPHome 2026.12.0 or newer, ESP-IDF, ESP32-S3 or ESP32-P4, and LVGL are required.** Development CI
-uses ESPHome 2026.12.0b3 with its recommended ESP-IDF 6.1.1.
+uses ESPHome 2026.12.0 with its recommended ESP-IDF 6.1.1.
 The default configuration also requires working PSRAM. This repository has its
 own development version in [VERSION](VERSION) and history in
 [CHANGELOG.md](CHANGELOG.md).
@@ -146,13 +146,14 @@ spending decoder time on detail that would be discarded.
 
 ## JPEG format and lifetime
 
-The decoder is Espressif's
-[`esp_jpeg` 1.3.2](https://components.espressif.com/components/espressif/esp_jpeg/versions/1.3.2/readme).
-This component uses software JPEG, including the vendor ROM implementation
-when selected by its default configuration. P4's hardware JPEG/software H.264
-renderer is the separate `p4_video_renderer` component in this repository, not
-in VoIP Stack. The software component supports complete single-scan baseline
-JPEGs, not progressive JPEG or H.264.
+On ESP32-S3, the development branch automatically selects Espressif's
+[`esp_new_jpeg` 1.0.2](https://components.espressif.com/components/espressif/esp_new_jpeg/versions/1.0.2/readme)
+for compatible frames. No YAML changes are needed. The software renderer keeps
+[`esp_jpeg` 1.3.2](https://components.espressif.com/components/espressif/esp_jpeg/versions/1.3.2/readme)
+as a fallback on S3 and uses it directly on P4. For hardware JPEG or software
+H.264 on P4, use the separate `p4_video_renderer` component.
+
+The software renderer accepts complete single-scan baseline JPEGs.
 
 Before decoding, the renderer validates bounded headers, geometry, tables, scan
 structure and the end marker. Native input is bounded to four times each output
@@ -172,22 +173,22 @@ For example, a 320x240 renderer with both input limits set to 800 can receive
 buffers, RGB565 surfaces and worker remain the same size. A larger input raises
 decode work even though it does not reserve a larger decoded surface.
 
-For an ESP32-S3 comparison build only, add
-`-DUSE_ESP_VIDEO_RENDERER_NEW_JPEG` to `esphome.build_flags`. This adds
-[esp_new_jpeg 1.0.2](https://components.espressif.com/components/espressif/esp_new_jpeg/versions/1.0.2/readme)
-alongside the standard decoder. The worker opens one decoder for the first
-compatible geometry per generation. It writes little-endian RGB565 into
-the same aligned back surface, retaining the native, half or quarter size.
-Inputs and outputs must have both dimensions divisible by eight for this
-path. Other sizes and geometry changes use the standard decoder. A vendor
-failure also retries the frame on the standard path and disables the
-experimental decoder for the rest of that generation.
+The S3 worker opens one decoder for the first compatible image size in a
+session. It writes little-endian RGB565 into the existing aligned back surface.
+Input and output dimensions must be multiples of eight. Other sizes and
+changes from the initial size use `esp_jpeg`. If decoding fails, the worker
+retries that frame with `esp_jpeg` and keeps using it until the next session.
+The fallback workspace remains reserved. Use `dump_state()` to see how many
+frames the S3 decoder completed and how often the fallback was attempted.
 
-The vendor estimates about 10 kB of additional decoder DRAM. The standard
-workspace stays reserved. Use `dump_state()` to check successful experimental
-decodes and standard attempts. Compare the same frames, color bars, heap,
-frame age and concurrent audio against a build without the flag. Hardware
-performance and pixel fidelity still require verification.
+### Round displays
+
+A centered picture fits a round panel when its **diagonal** fits the diameter.
+On a 360-pixel panel, a 360×360 image fills the framebuffer but loses its
+corners. A 240×240 picture fits with room to spare. The largest square with
+sides divisible by eight is 248×248. A 288×216 picture fits exactly at 4:3.
+Choose a source size that fits the visible area and the configured limits.
+Changing the decoder preserves the existing layout.
 
 One worker blocks on notifications when idle. It owns two JPEG slots, and keeps
 only the latest queued image while an in-flight decode retains its own slot.

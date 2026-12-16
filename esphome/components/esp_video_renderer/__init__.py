@@ -112,7 +112,7 @@ def _final_validate(config):
         raise cv.Invalid("esp_video_renderer requires the esp-idf framework")
     full = fv.full_config.get()
     if NEW_JPEG_FLAG in full[CONF_ESPHOME].get(CONF_BUILD_FLAGS, []) and get_esp32_variant() != VARIANT_ESP32S3:
-        raise cv.Invalid("The experimental esp_new_jpeg renderer requires ESP32-S3")
+        raise cv.Invalid("The esp_new_jpeg renderer requires ESP32-S3")
     if (config[CONF_TASK_STACK_IN_PSRAM] or config[CONF_BUFFER_IN_PSRAM]) and "psram" not in full:
         raise cv.Invalid("PSRAM placement requires the psram component; choose internal placement explicitly otherwise")
     return config
@@ -133,7 +133,8 @@ async def to_code(config):
             cg.add(getattr(var, f"set_{key}")(config[key]))
     cg.add(var.set_task_core(-1 if config[CONF_TASK_CORE] == "any" else config[CONF_TASK_CORE]))
     add_idf_component(name="espressif/esp_jpeg", ref="1.3.2")
-    if NEW_JPEG_FLAG in CORE.config[CONF_ESPHOME].get(CONF_BUILD_FLAGS, []):
+    if get_esp32_variant() == VARIANT_ESP32S3:
+        cg.add_build_flag(NEW_JPEG_FLAG)
         add_idf_component(name="espressif/esp_new_jpeg", ref="1.0.2")
     if config[CONF_TASK_STACK_IN_PSRAM]:
         add_idf_sdkconfig_option("CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM", True)

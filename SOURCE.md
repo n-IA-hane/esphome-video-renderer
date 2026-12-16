@@ -13,7 +13,7 @@ was adapted to the repository boundary.
 
 The original MIT notice is retained in `LICENSE`. The source history attributes
 the component commits to `n-IA-hane`; no new third-party authorship is claimed.
-`esp_jpeg`, ESPHome, LVGL and ESP-IDF are external dependencies downloaded by
+`esp_jpeg`, `esp_new_jpeg`, ESPHome, LVGL and ESP-IDF are external dependencies downloaded by
 the builder and retain their own licensing.
 
 At extraction, SIP/SDP/RTP, camera sources, hardware P4 rendering and call state
