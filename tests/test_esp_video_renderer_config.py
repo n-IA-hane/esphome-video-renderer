@@ -266,9 +266,9 @@ def test_documented_display_examples_generate_with_real_sources(tmp_path, exampl
     for original in (ROOT / "examples").glob("*.yaml"):
         text = original.read_text()
         text = text.replace("../esphome/components", str(ROOT / "esphome/components"))
-        text = text.replace("github://n-IA-hane/esphome-video-renderer@dev", str(ROOT / "esphome/components"))
+        text = text.replace("github://n-IA-hane/esphome-video-renderer@main", str(ROOT / "esphome/components"))
         if voip_source:
-            text = text.replace("github://n-IA-hane/esphome-voip-stack@dev", str(Path(voip_source).resolve() / "esphome/components"))
+            text = text.replace("github://n-IA-hane/esphome-voip-stack@main", str(Path(voip_source).resolve() / "esphome/components"))
         text = text.replace("  name: jpeg-display\n", f"  name: jpeg-display\n  build_path: {tmp_path / 'build'}\n")
         (tmp_path / original.name).write_text(text)
     (tmp_path / "secrets.yaml").write_text("wifi_ssid: test-network\nwifi_password: test-password\n")

@@ -7,10 +7,11 @@ pixel transaction. The renderer owns decoder resources, scheduling and input
 lifetime. Your application owns the image source, display configuration,
 container and page navigation.
 
-**ESPHome 2026.12.0 or newer, ESP-IDF, ESP32-S3 or ESP32-P4, and LVGL are required.** Development CI
-uses ESPHome 2026.12.0b3 with its recommended ESP-IDF 6.1.1.
+**Stable release [2026.12.1](CHANGELOG.md#2026121)** requires ESPHome 2026.12.0
+or newer, ESP-IDF, ESP32-S3 or ESP32-P4, and LVGL. ESPHome 2026.12.0
+recommends ESP-IDF 6.1.1.
 The default configuration also requires working PSRAM. This repository has its
-own development version in [VERSION](VERSION) and history in
+own version in [VERSION](VERSION) and history in
 [CHANGELOG.md](CHANGELOG.md).
 
 The component works without VoIP, SIP, RTP, Home Assistant, a camera or an HTTP
@@ -34,11 +35,11 @@ Use the independent repository through ESPHome's native
 
 ```yaml
 external_components:
-  - source: github://n-IA-hane/esphome-video-renderer@dev
+  - source: github://n-IA-hane/esphome-video-renderer@main
     components: [video_renderer, esp_video_renderer]
 ```
 
-The `dev` branch tracks development. Pin a reviewed commit when reproducible
+The `main` branch tracks stable releases. Pin a reviewed commit when reproducible
 builds are required. Keep your board's `spi`, `display`, `psram` and
 [LVGL](https://esphome.io/components/lvgl/) declarations, then add:
 
@@ -136,7 +137,7 @@ fallback. Choosing internal placement requires reducing capacities to fit the
 available memory. Affinity and priority are application choices: account for
 Wi-Fi, display transfers and other real-time tasks before changing them.
 
-The generic admission ceiling is 2 FPS. A maintained Spotpear profile in the
+The default admission ceiling is 2 FPS. A maintained Spotpear profile in the
 [Intercom project](https://github.com/n-IA-hane/esphome-intercom) uses a 10 FPS
 ceiling for its qualified configuration. That is a board/profile choice, not a
 universal performance guarantee. Actual output depends on JPEG dimensions and
@@ -219,9 +220,9 @@ Load the independent renderer and VoIP sources explicitly:
 
 ```yaml
 external_components:
-  - source: github://n-IA-hane/esphome-video-renderer@dev
+  - source: github://n-IA-hane/esphome-video-renderer@main
     components: [video_renderer, esp_video_renderer]
-  - source: github://n-IA-hane/esphome-voip-stack@dev
+  - source: github://n-IA-hane/esphome-voip-stack@main
     components: [voip_stack]
 
 esp_video_renderer:

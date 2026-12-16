@@ -25,7 +25,7 @@ def test_p4_encoded_pixels_use_the_display_owned_capability(tmp_path, codec, cap
     if codec == "h264":
         config = config.replace("  height: 120", "  height: 128")
     mipi = Path(os.environ.get("MIPI_COMPONENTS_SOURCE", ROOT.parent / "esphome-intercom/esphome/components"))
-    config = config.replace("mipi_components_source: github://n-IA-hane/esphome-intercom@dev",
+    config = config.replace("mipi_components_source: github://n-IA-hane/esphome-intercom@main",
                             f"mipi_components_source: {mipi}")
     if capability == "stock":
         config = config.replace("  - source: ${mipi_components_source}\n    components: [mipi_dsi, p4_ppa_backport]\n", "")

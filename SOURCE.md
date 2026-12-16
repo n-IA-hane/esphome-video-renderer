@@ -20,7 +20,7 @@ At extraction, SIP/SDP/RTP, camera sources, hardware P4 rendering and call state
 remained outside this repository. The initial optional `voip_adapter.h` depended
 on the existing VoIP Stack interface.
 
-Current development provides both the software `esp_video_renderer` and the
+This release provides both the software `esp_video_renderer` and the
 hardware P4 `p4_video_renderer` in this repository. VoIP Stack owns its protocol
 adapters, SIP/SDP/RTP and call lifecycle. The renderer receives complete encoded
 frames through its protocol-neutral API and delegates P4 presentation to the
