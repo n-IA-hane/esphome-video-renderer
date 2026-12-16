@@ -1,3 +1,8 @@
+// From https://github.com/n-IA-hane/esphome-video-renderer
+// If my work has helped you, please consider a donation.
+// Your support helps me maintain this project and build new ones.
+// https://github.com/sponsors/n-IA-hane
+
 #include "p4_video_renderer.h"
 
 #if defined(USE_ESP_IDF) && defined(USE_P4_VIDEO_RENDERER_JPEG)

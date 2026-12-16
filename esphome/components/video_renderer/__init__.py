@@ -1,3 +1,8 @@
+# From https://github.com/n-IA-hane/esphome-video-renderer
+# If my work has helped you, please consider a donation.
+# Your support helps me maintain this project and build new ones.
+# https://github.com/sponsors/n-IA-hane
+
 """Protocol-neutral encoded-frame renderer interfaces and codec dependencies."""
 
 import os

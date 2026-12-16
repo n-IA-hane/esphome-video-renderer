@@ -1,3 +1,8 @@
+# From https://github.com/n-IA-hane/esphome-video-renderer
+# If my work has helped you, please consider a donation.
+# Your support helps me maintain this project and build new ones.
+# https://github.com/sponsors/n-IA-hane
+
 # Run this from the repository's examples directory, or copy display-base.yaml
 # alongside this file. The renderer is fetched from its independent repository.
 packages:
