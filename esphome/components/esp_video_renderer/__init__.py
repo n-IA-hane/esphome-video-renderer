@@ -11,7 +11,7 @@ from esphome.components.esp32 import (
     get_esp32_variant,
     only_on_variant,
 )
-from esphome.components.lvgl.defines import add_lv_use
+from esphome.components.lvgl.defines import add_define, add_lv_use
 from esphome.components import video_renderer
 from esphome.const import CONF_BUILD_FLAGS, CONF_ESPHOME, CONF_ID
 from esphome.core import CORE
@@ -21,6 +21,7 @@ DEPENDENCIES = ["esp32", "lvgl"]
 AUTO_LOAD = ["video_renderer"]
 
 NEW_JPEG_FLAG = "-DUSE_ESP_VIDEO_RENDERER_NEW_JPEG"
+CONF_ROUND_DISPLAY_DIAMETER = "round_display_diameter"
 CONF_WIDTH = "width"
 CONF_HEIGHT = "height"
 CONF_MAX_DECODE_WIDTH = "max_decode_width"
@@ -73,6 +74,7 @@ CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(EspVideoRenderer),
+            cv.Optional(CONF_ROUND_DISPLAY_DIAMETER): cv.int_range(min=8, max=1024),
             cv.Optional(CONF_WIDTH, default=320): cv.int_range(min=8, max=640),
             cv.Optional(CONF_HEIGHT, default=240): cv.int_range(min=8, max=640),
             cv.Optional(CONF_MAX_DECODE_WIDTH): cv.int_range(min=8, max=1280),
@@ -123,7 +125,7 @@ async def to_code(config):
                 CONF_TASK_PRIORITY, CONF_TASK_STACK_SIZE,
                 CONF_TASK_STACK_IN_PSRAM, CONF_BUFFER_IN_PSRAM):
         cg.add(getattr(var, f"set_{key}")(config[key]))
-    for key in (CONF_MAX_DECODE_WIDTH, CONF_MAX_DECODE_HEIGHT):
+    for key in (CONF_MAX_DECODE_WIDTH, CONF_MAX_DECODE_HEIGHT, CONF_ROUND_DISPLAY_DIAMETER):
         if key in config:
             cg.add(getattr(var, f"set_{key}")(config[key]))
     cg.add(var.set_task_core(-1 if config[CONF_TASK_CORE] == "any" else config[CONF_TASK_CORE]))
@@ -133,6 +135,9 @@ async def to_code(config):
     if config[CONF_TASK_STACK_IN_PSRAM]:
         add_idf_sdkconfig_option("CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM", True)
     add_lv_use("image", "label")
+    if CONF_ROUND_DISPLAY_DIAMETER in config:
+        # LVGL software transforms use RGB565A8 even for opaque RGB565 sources.
+        add_define("LV_DRAW_SW_SUPPORT_RGB565A8")
     for key, method in (
         (CONF_ON_FIRST_FRAME, "get_first_frame_trigger"),
         (CONF_ON_VIDEO_ENDED, "get_video_ended_trigger"),

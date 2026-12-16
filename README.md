@@ -161,7 +161,17 @@ dimension, at most 1280 pixels per axis and 1,228,800 pixels total, as well as
 finest reduction that fits both dimensions. For a 320x240 surface, 640x360 and
 1280x720 input both produce 320x180 output. Smaller images retain native size.
 Odd reduced dimensions round down, dropping the last partial row or column.
-Images are centered without upscaling or aspect distortion.
+By default, the renderer centers the decoded image at its native size.
+
+For a round screen, set `round_display_diameter` to the usable diameter in
+pixels under `esp_video_renderer`. Center the video container on the panel.
+For example, set it to `360` on a 360×360 round display. The player scales
+both axes equally so the image diagonal fits the circle, including when a
+smaller image needs enlarging. A 320×240 frame occupies about 288×216 pixels
+and a portrait frame uses the same rule with the axes reversed. LVGL keeps
+the scale until the decoded dimensions change. The setting affects display
+only. The JPEG receive limits and buffer sizes still follow the dimensions
+configured above.
 
 An explicit `max_decode_width` or `max_decode_height` limits both declared
 streams and actual encoded frames. Omitted input limits preserve the raw

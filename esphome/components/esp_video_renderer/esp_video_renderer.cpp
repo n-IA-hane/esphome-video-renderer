@@ -8,6 +8,7 @@
 #include "jpeg_frame.h"
 #include "sdkconfig.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace esphome::esp_video_renderer {
@@ -388,6 +389,8 @@ void EspVideoRenderer::loop() {
     const auto &surface = this->surfaces_[pending];
     this->front_surface_ = pending;
     this->pending_surface_ = -1;
+    const bool resized = this->image_descriptor_.header.w != surface.width ||
+                         this->image_descriptor_.header.h != surface.height;
     this->image_descriptor_ = {};
     this->image_descriptor_.header.magic = LV_IMAGE_HEADER_MAGIC;
     this->image_descriptor_.header.cf = LV_COLOR_FORMAT_RGB565;
@@ -398,8 +401,17 @@ void EspVideoRenderer::loop() {
         static_cast<size_t>(surface.width) * surface.height * 2;
     this->image_descriptor_.data = surface.data;
     lv_image_set_src(this->image_, &this->image_descriptor_);
-    lv_obj_set_size(this->image_, surface.width, surface.height);
-    lv_obj_center(this->image_);
+    if (resized) {
+      lv_obj_set_size(this->image_, surface.width, surface.height);
+      if (this->round_display_diameter_ != 0) {
+        // Centre pivot. Round down to the largest LVGL scale whose diagonal fits.
+        const float w = surface.width, h = surface.height;
+        const auto scale = static_cast<uint32_t>(this->round_display_diameter_ * LV_SCALE_NONE /
+                                                 std::sqrt(w * w + h * h));
+        lv_image_set_scale(this->image_, scale);
+      }
+      lv_obj_center(this->image_);
+    }
     lv_obj_remove_flag(this->image_, LV_OBJ_FLAG_HIDDEN);
     this->presentation_in_flight_.store(true, std::memory_order_release);
     this->visible_generation_ = surface.generation;

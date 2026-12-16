@@ -35,6 +35,7 @@ public:
   Stats get_stats() const;
   void dump_state() const;
   float get_setup_priority() const override { return setup_priority::DATA; }
+  void set_round_display_diameter(uint16_t value) { this->round_display_diameter_ = value; }
   void set_width(uint16_t value) { this->width_ = value; }
   void set_height(uint16_t value) { this->height_ = value; }
   void set_max_decode_width(uint16_t value) { this->max_decode_width_ = value; }
@@ -114,6 +115,7 @@ protected:
   void release_setup_resources_(); // only before the worker has been started
   static void refresh_ready_(lv_event_t *event);
 
+  uint16_t round_display_diameter_{0};
   uint16_t width_{320}, height_{240};
   uint16_t max_decode_width_{0}, max_decode_height_{0};
   uint8_t framerate_{2}, session_fps_{2};
