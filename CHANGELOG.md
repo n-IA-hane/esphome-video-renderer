@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.2-dev
 
 - Use esp_new_jpeg 1.0.2 automatically on ESP32-S3. Keep esp_jpeg 1.3.2
   for fallback. Video dimensions, frame rate limits and P4 decoding stay unchanged.
