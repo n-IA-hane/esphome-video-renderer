@@ -136,7 +136,7 @@ fallback. Choosing internal placement requires reducing capacities to fit the
 available memory. Affinity and priority are application choices: account for
 Wi-Fi, display transfers and other real-time tasks before changing them.
 
-The generic admission ceiling is 2 FPS. A maintained Spotpear profile in the
+The default admission ceiling is 2 FPS. A maintained Spotpear profile in the
 [Intercom project](https://github.com/n-IA-hane/esphome-intercom) uses a 10 FPS
 ceiling for its qualified configuration. That is a board/profile choice, not a
 universal performance guarantee. Actual output depends on JPEG dimensions and
