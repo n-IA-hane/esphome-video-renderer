@@ -194,6 +194,11 @@ struct Renderer:EspVideoRenderer {
   unsigned errors(){return decode_errors_.load();}
   unsigned displayed(){return presented_.load();}
   bool has_pending(){assert(xSemaphoreTake(mutex_,1000));bool pending=pending_surface_>=0;xSemaphoreGive(mutex_);return pending;}
+  void contend_once(){
+    assert(xSemaphoreTake(mutex_,1000));
+    loop();
+    xSemaphoreGive(mutex_);
+  }
 };
 void wait_parked() {
  assert(tasks.size()==1);auto *task=tasks[0];std::unique_lock lock(task->mutex);
@@ -202,7 +207,9 @@ void wait_parked() {
 void wait_decode(unsigned count) {
  std::unique_lock lock(decode_mutex);assert(decode_cv.wait_for(lock,std::chrono::seconds(3),[&]{return completed_decodes>=count;}));
 }
-void wait_pending(Renderer&r){for(unsigned n=0;n<1000&&!r.has_pending();n++)std::this_thread::sleep_for(std::chrono::milliseconds(1));assert(r.has_pending());}
+// The decoder's completion signal precedes publication under the renderer lock.
+// Wait for the worker to finish its turn before driving the next main-loop step.
+void wait_pending(Renderer&r){wait_parked();assert(r.has_pending());}
 int main(int argc,char**argv){
  const unsigned scenario=argc>1?std::atoi(argv[1]):0;
  Renderer r;r.set_width(scenario==3?320:8);r.set_height(scenario==3?240:8);r.set_max_jpeg_bytes(64);r.set_framerate(2);r.set_task_stack_in_psram(expected_external);r.set_buffer_in_psram(expected_external);r.setup();assert(!r.is_failed());assert(allocation_count==6);
@@ -217,7 +224,7 @@ int main(int argc,char**argv){
     fake_ms=ms;r.run_due_timer();if(r.loop_enabled)r.loop();
   };
   auto submit=[&](uint32_t ms,uint8_t marker){
-    wait_parked();fake_ms=ms;a[25]=marker;assert(r.submit_jpeg(a,sizeof a));wait_pending(r);wait_parked();
+    wait_parked();fake_ms=ms;a[25]=marker;assert(r.submit_jpeg(a,sizeof a));wait_pending(r);
   };
   auto visible=[&](uint8_t marker){
     assert(r.has_remote_frame()&&!(image.flags&LV_OBJ_FLAG_HIDDEN)&&image.src->data[0]==marker);
@@ -270,7 +277,7 @@ int main(int argc,char**argv){
 #ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
  auto present=[&](uint8_t w,uint8_t h,uint8_t marker,bool accelerated){
    a[8]=h;a[10]=w;a[25]=marker;fake_ms+=500;assert(r.submit_jpeg(a,sizeof a));
-   wait_pending(r);wait_parked();r.loop();
+   wait_pending(r);r.loop();
    assert(image.src->data[0]==(accelerated?0xa5:marker));refresh_ready(display);
  };
  assert(r.start());present(8,8,1,true);present(8,8,1,true);
@@ -303,7 +310,7 @@ int main(int argc,char**argv){
   a[7]=3;a[8]=32;a[9]=3;a[10]=32;assert(r.submit_jpeg(a,sizeof a));
   wait_decode(1);wait_pending(r);r.loop();
   assert(image.src->header.w==200&&image.src->header.h==200&&image.src->data_size==80000);
-  refresh_ready(display);fake_ms=500;a[10]=40;assert(r.submit_jpeg(a,sizeof a));
+  wait_parked();refresh_ready(display);fake_ms=500;a[10]=40;assert(r.submit_jpeg(a,sizeof a));
   for(unsigned n=0;n<1000&&!r.errors();n++)std::this_thread::sleep_for(std::chrono::milliseconds(1));
   assert(r.errors()==1&&completed_decodes==1&&allocation_count==allocated);
   assert(image.src->header.w==200&&image.src->header.h==200);
@@ -357,12 +364,12 @@ int main(int argc,char**argv){
  a[25]=99;assert(!r.submit_jpeg(a,sizeof a));
  {std::lock_guard lock(decode_mutex);hold_decode=false;}decode_cv.notify_all();
  wait_decode(1);wait_pending(r);r.loop();assert(r.has_remote_frame());assert(image.src->data[0]==11);assert(r.displayed()==1);
- auto*first=image.src->data;
+ wait_parked();auto*first=image.src->data;
  // Decode can fill the other surface while the display still consumes its front.
  fake_ms=500;a[25]=22;assert(r.submit_jpeg(a,sizeof a));wait_decode(2);wait_pending(r);r.loop();
  assert(image.src->data==first&&first[0]==11&&r.displayed()==1);
  refresh_ready(display);r.loop();assert(image.src->data!=first&&image.src->data[0]==22&&r.displayed()==2);
- refresh_ready(display);
+ wait_parked();refresh_ready(display);
  // An old decode released after stop/start must not enter the new session.
  fake_ms=1000;a[25]=33;
  {std::lock_guard lock(decode_mutex);hold_decode=true;entered_decode=false;}
@@ -371,22 +378,29 @@ int main(int argc,char**argv){
  r.stop();r.loop();assert(!r.has_remote_frame());assert(image.flags&LV_OBJ_FLAG_HIDDEN);
  assert(r.start());
  {std::lock_guard lock(decode_mutex);hold_decode=false;}decode_cv.notify_all();wait_decode(3);
- std::this_thread::sleep_for(std::chrono::milliseconds(5));r.loop();assert(!r.has_remote_frame());assert(r.displayed()==2);
+ wait_parked();r.loop();assert(!r.has_remote_frame());assert(r.displayed()==2);
  fake_ms=1500;a[25]=44;assert(r.submit_jpeg(a,sizeof a));wait_decode(4);wait_pending(r);r.loop();assert(r.has_remote_frame());assert(image.src->data[0]==44);
- refresh_ready(display);
+ wait_parked();refresh_ready(display);
  // Power-of-two decode reduction keeps the same surfaces and LVGL uses the real output size.
  const auto reserved=allocation_count;
- fake_ms=2000;a[8]=16;a[10]=16;assert(r.submit_jpeg(a,sizeof a));
- wait_decode(5);wait_pending(r);r.loop();assert(image.src->header.w==8&&image.src->header.h==8);
+ fake_ms=2000;a[8]=16;a[10]=16;a[25]=55;assert(r.submit_jpeg(a,sizeof a));
+ wait_decode(5);wait_pending(r);
+ // A contended try-lock must preserve the frame and schedule its own retry.
+ r.contend_once();
+ assert(r.loop_enabled&&r.has_pending()&&r.displayed()==3&&image.src->data[0]==44);
+ r.loop();wait_parked();
+ assert(!r.has_pending()&&r.displayed()==4&&image.src->data[0]==55);
+ assert(image.src->header.w==8&&image.src->header.h==8);
  assert(image.src->header.stride==16&&image.src->data_size==128);refresh_ready(display);
- fake_ms=2500;a[8]=24;a[10]=32;assert(r.submit_jpeg(a,sizeof a));
- wait_decode(6);wait_pending(r);r.loop();assert(image.src->header.w==8&&image.src->header.h==6);
+ fake_ms=2500;a[8]=24;a[10]=32;a[25]=66;assert(r.submit_jpeg(a,sizeof a));
+ wait_decode(6);wait_pending(r);r.loop();wait_parked();assert(image.src->header.w==8&&image.src->header.h==6);
+ assert(r.displayed()==5&&image.src->data[0]==66);
  assert(image.src->header.stride==16&&image.src->data_size==96);refresh_ready(display);
  assert(allocation_count==reserved);
  // Beyond the bounded native envelope, reject before vendor decoding or writing a surface.
  fake_ms=3000;a[10]=40;assert(r.submit_jpeg(a,sizeof a));
  for(unsigned n=0;n<1000&&!r.errors();n++)std::this_thread::sleep_for(std::chrono::milliseconds(1));
- assert(r.errors()==1);assert(image.src->data[0]==44);
+ assert(r.errors()==1);assert(image.src->data[0]==66);
  const auto stats=r.get_stats();assert(stats.decoded==6&&stats.presented==5&&stats.decode_errors==1);r.dump_state();
  fake_ms+=12000;r.run_due_timer();r.loop();
  assert(!r.timer&&!r.arm_count&&r.has_remote_frame()&&!(image.flags&LV_OBJ_FLAG_HIDDEN));
