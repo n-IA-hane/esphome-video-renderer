@@ -74,12 +74,13 @@ inline void xSemaphoreGive(SemaphoreHandle_t s){{std::lock_guard lock(s->mutex);
 #include <mutex>
 #include <thread>
 #include <vector>
-struct Task {std::mutex mutex;std::condition_variable cv;unsigned notices=0;bool waiting=false;std::thread thread;};
+struct Task {std::mutex mutex;std::condition_variable cv;unsigned notices=0,total_notices=0;bool waiting=false;std::thread thread;};
 using TaskHandle_t=Task*;inline std::vector<Task*> tasks;inline thread_local Task* self_task;
 inline TaskHandle_t xTaskCreateStaticPinnedToCore(void(*fn)(void*),const char*,uint32_t bytes,void*ctx,unsigned,StackType_t*stack,StaticTask_t*control,int affinity){
 assert(bytes==8192&&stack&&control&&affinity==tskNO_AFFINITY);auto *task=new Task;tasks.push_back(task);
 task->thread=std::thread([=]{self_task=task;fn(ctx);});return task;}
-inline void xTaskNotifyGive(TaskHandle_t t){{std::lock_guard lock(t->mutex);t->notices++;}t->cv.notify_one();}
+inline void xTaskNotifyGive(TaskHandle_t t){{std::lock_guard lock(t->mutex);t->notices++;t->total_notices++;}t->cv.notify_one();}
+inline unsigned worker_notices(){auto *t=tasks.at(0);std::lock_guard lock(t->mutex);return t->total_notices;}
 inline unsigned ulTaskNotifyTake(int,TickType_t){std::unique_lock lock(self_task->mutex);
 self_task->waiting=true;self_task->cv.notify_all();
 self_task->cv.wait(lock,[]{return self_task->notices;});self_task->waiting=false;
@@ -276,8 +277,12 @@ int main(int argc,char**argv){
 #endif
 #ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
  auto present=[&](uint8_t w,uint8_t h,uint8_t marker,bool accelerated){
+   const auto before=worker_notices();
    a[8]=h;a[10]=w;a[25]=marker;fake_ms+=500;assert(r.submit_jpeg(a,sizeof a));
    wait_pending(r);r.loop();
+   // The only submitted JPEG was already decoded. An empty handoff must
+   // leave the worker parked so the next arrival can take the input lock.
+   assert(worker_notices()==before+1);
    assert(image.src->data[0]==(accelerated?0xa5:marker));refresh_ready(display);
  };
  assert(r.start());present(8,8,1,true);present(8,8,1,true);

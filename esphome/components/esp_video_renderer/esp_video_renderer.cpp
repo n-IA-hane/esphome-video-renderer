@@ -464,13 +464,16 @@ void EspVideoRenderer::loop() {
     lv_obj_invalidate(this->image_);
     consumed = true;
   }
+  // Only a JPEG queued behind the ready surface needs this handoff.
+  // Later submissions see the free surface and wake the worker themselves.
+  const bool wake_worker = consumed && this->queued_input_ >= 0;
   xSemaphoreGive(this->mutex_);
   if (first)
     this->first_frame_trigger_.trigger();
 #ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
   this->check_frame_timeout_();
 #endif
-  if (consumed && this->worker_handle_ != nullptr &&
+  if (wake_worker && this->worker_handle_ != nullptr &&
       !this->stopping_.load(std::memory_order_acquire))
     xTaskNotifyGive(this->worker_handle_);
 }
