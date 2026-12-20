@@ -31,6 +31,7 @@ CONF_HEIGHT = "height"
 CONF_MAX_DECODE_WIDTH = "max_decode_width"
 CONF_MAX_DECODE_HEIGHT = "max_decode_height"
 CONF_FRAMERATE = "framerate"
+CONF_FRAME_TIMEOUT = "frame_timeout"
 CONF_MAX_JPEG_BYTES = "max_jpeg_bytes"
 CONF_TASK_CORE = "task_core"
 CONF_TASK_PRIORITY = "task_priority"
@@ -83,6 +84,10 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_MAX_DECODE_WIDTH): cv.int_range(min=8, max=1280),
             cv.Optional(CONF_MAX_DECODE_HEIGHT): cv.int_range(min=8, max=1280),
             cv.Optional(CONF_FRAMERATE, default=2): cv.int_range(min=1, max=60),
+            cv.Optional(CONF_FRAME_TIMEOUT): cv.All(
+                cv.positive_time_period_milliseconds,
+                cv.Range(max=cv.TimePeriod(milliseconds=0x7FFFFFFF)),
+            ),
             cv.Optional(CONF_MAX_JPEG_BYTES, default=131072): cv.int_range(
                 min=4096, max=524288
             ),
@@ -131,6 +136,9 @@ async def to_code(config):
     for key in (CONF_MAX_DECODE_WIDTH, CONF_MAX_DECODE_HEIGHT):
         if key in config:
             cg.add(getattr(var, f"set_{key}")(config[key]))
+    if CONF_FRAME_TIMEOUT in config and config[CONF_FRAME_TIMEOUT].total_milliseconds:
+        cg.add_define("USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT")
+        cg.add(var.set_frame_timeout(config[CONF_FRAME_TIMEOUT].total_milliseconds))
     cg.add(var.set_task_core(-1 if config[CONF_TASK_CORE] == "any" else config[CONF_TASK_CORE]))
     add_idf_component(name="espressif/esp_jpeg", ref="1.3.2")
     if get_esp32_variant() == VARIANT_ESP32S3:

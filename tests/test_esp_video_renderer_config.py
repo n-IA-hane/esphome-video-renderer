@@ -94,6 +94,8 @@ def test_renderer_standalone_has_no_sip_dependency(tmp_path):
     assert "esp_video_renderer::EspVideoRenderer();" in code
     assert "voip_stack::VoipStack" not in code
     assert "USE_ESP_VIDEO_RENDERER_VOIP" not in defines
+    assert "USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT" not in defines
+    assert "renderer->set_frame_timeout(" not in code
     assert "renderer->set_max_decode_width(" not in code
     assert "renderer->set_max_decode_height(" not in code
     assert not list(tmp_path.rglob("sip_transport.cpp"))
@@ -220,6 +222,26 @@ def test_renderer_rejects_framerate_outside_native_envelope(tmp_path, framerate)
     result = generate(tmp_path, renderer=f"  framerate: {framerate}\n")
     assert result.returncode != 0
     assert "framerate" in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("period, milliseconds", [("3s", 3000), ("250ms", 250), ("0s", 0)])
+def test_optional_frame_timeout_codegen(tmp_path, period, milliseconds):
+    result = generate(tmp_path, renderer=f"  frame_timeout: {period}\n")
+    assert result.returncode == 0, result.stdout + result.stderr
+    code = next(tmp_path.rglob("main.cpp")).read_text()
+    defines = next(tmp_path.rglob("defines.h")).read_text()
+    assert ("USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT" in defines) == bool(milliseconds)
+    if milliseconds:
+        assert f"renderer->set_frame_timeout({milliseconds})" in code
+    else:
+        assert "renderer->set_frame_timeout(" not in code
+
+
+@pytest.mark.parametrize("period", ["-1s", "1us", "2147483648ms"])
+def test_invalid_frame_timeout(tmp_path, period):
+    result = generate(tmp_path, renderer=f"  frame_timeout: {period}\n")
+    assert result.returncode != 0
+    assert "frame_timeout" in result.stdout + result.stderr
 
 
 def test_renderer_codegen_applies_explicit_task_and_memory_choices(tmp_path):

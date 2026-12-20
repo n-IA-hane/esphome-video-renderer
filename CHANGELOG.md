@@ -2,6 +2,10 @@
 
 ## 2026.12.2-dev
 
+- Add an optional [frame timeout](README.md#hide-the-picture-when-a-live-camera-pauses)
+  to the software JPEG renderer. A paused camera can now give the screen
+  back to the call controls. The next fresh frame brings the picture back.
+  Existing configurations keep the last image as before.
 - Use esp_new_jpeg 1.0.2 automatically on ESP32-S3. Keep esp_jpeg 1.3.2
   for fallback. Video dimensions, frame rate limits and P4 decoding stay unchanged.
 

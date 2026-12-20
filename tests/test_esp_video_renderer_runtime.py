@@ -10,7 +10,11 @@ SOURCE = ROOT / "esphome/components/esp_video_renderer"
 
 
 @pytest.mark.parametrize("psram", [True, False])
-@pytest.mark.parametrize("scenario", [0, 1, 2, 3, 4], ids=["lifecycle", "pending-handoff", "continuous-producer", "explicit-input", "s3-decoder"])
+@pytest.mark.parametrize(
+    "scenario", [0, 1, 2, 3, 4, 5, 6],
+    ids=["lifecycle", "pending-handoff", "continuous-producer", "explicit-input",
+         "s3-decoder", "frame-timeout", "s3-frame-timeout"],
+)
 def test_borrowed_jpeg_generations_and_display_surface_lifetime(tmp_path, psram, scenario):
     headers = {
         "esphome/core/defines.h": "#pragma once\n#define USE_ESP_IDF\n",
@@ -20,10 +24,23 @@ template<typename... Ts> class Action {public: virtual ~Action()=default; virtua
 """,
         "esphome/core/component.h": """#pragma once
 #include <atomic>
+#include <cstdint>
+#include <functional>
+extern std::atomic<uint32_t> fake_ms;
 namespace esphome {namespace setup_priority {constexpr float DATA=600;}
 class Component {public: virtual ~Component()=default; virtual void setup(){};virtual void loop(){};virtual void dump_config(){};
 virtual void on_shutdown(){};virtual float get_setup_priority()const{return 0;}
 bool is_failed()const{return failed;} void mark_failed(){failed=true;}
+std::function<void()> timer;
+uint32_t armed_at=0,delay=0,timer_id=0;
+unsigned arm_count=0;
+void set_timeout(uint32_t id,uint32_t ms,std::function<void()> cb){
+ assert(!timer&&ms);timer_id=id;armed_at=fake_ms;delay=ms;timer=std::move(cb);++arm_count;
+}
+bool cancel_timeout(uint32_t id){assert(id==timer_id&&timer);timer=nullptr;return true;}
+void run_due_timer(){
+ if(timer&&uint32_t(fake_ms-armed_at)>=delay){auto cb=std::move(timer);timer=nullptr;cb();}
+}
 void enable_loop_soon_any_context(){loop_enabled=true;}void enable_loop(){loop_enabled=true;}
 void disable_loop(){loop_enabled=false;} bool failed=false;std::atomic<bool> loop_enabled{true};};}
 """,
@@ -119,11 +136,14 @@ inline lv_display_t*lv_obj_get_display(lv_obj_t*i){return i->display;}
 inline void lv_display_add_event_cb(lv_display_t*d,void(*cb)(lv_event_t*),int,void*ctx){d->callback=cb;d->ctx=ctx;}
 inline void*lv_event_get_user_data(lv_event_t*e){return e->data;}
 inline void lv_image_set_src(lv_obj_t*i,const lv_image_dsc_t*d){i->src=d;}
-inline void lv_obj_set_size(lv_obj_t*,unsigned,unsigned){} inline void lv_obj_invalidate(lv_obj_t*){}
+inline unsigned invalidations=0;
+inline void lv_obj_set_size(lv_obj_t*,unsigned,unsigned){} inline void lv_obj_invalidate(lv_obj_t*){++invalidations;}
 inline void refresh_ready(lv_display_t&d){lv_event_t e{d.ctx};d.callback(&e);}
 """,
     }
-    if scenario == 4:
+    if scenario in (5, 6):
+        headers["esphome/core/defines.h"] += "#define USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT\n"
+    if scenario in (4, 6):
         headers["esphome/core/defines.h"] += "#define USE_ESP_VIDEO_RENDERER_NEW_JPEG\n"
         headers["esp_jpeg_dec.h"] = r"""
 #pragma once
@@ -149,7 +169,7 @@ inline int jpeg_dec_parse_header(jpeg_dec_handle_t h,jpeg_dec_io_t *io,jpeg_dec_
 }
 inline int jpeg_dec_get_outbuf_len(jpeg_dec_handle_t,int *size){*size=mode==3?256:128;return 0;}
 inline int jpeg_dec_process(jpeg_dec_handle_t,jpeg_dec_io_t *io){
- assert((uintptr_t(io->outbuf)&15)==0);++processes;memset(io->outbuf,0xa5,128);
+ assert((uintptr_t(io->outbuf)&15)==0);++processes;memset(io->outbuf,mode>5?mode:0xa5,128);
  io->out_size=mode==4?126:128;return mode==5?-1:0;
 }
 inline int jpeg_dec_close(jpeg_dec_handle_t){++closes;return 0;}
@@ -189,6 +209,64 @@ int main(int argc,char**argv){
  lv_display_t display;lv_obj_t container{&display};r.attach_video_container(&container);
  uint8_t a[]={0xff,0xd8,0xff,0xc0,0,11,8,0,8,0,8,1,1,0x11,0,
               0xff,0xda,0,8,1,1,0,0,63,0,11,0xff,0xd9};
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+ if(scenario==5||scenario==6){
+  r.set_frame_timeout(3000);
+  const auto *first=r.get_first_frame_trigger(),*ended=r.get_video_ended_trigger();
+  auto tick=[&](uint32_t ms){
+    fake_ms=ms;r.run_due_timer();if(r.loop_enabled)r.loop();
+  };
+  auto submit=[&](uint32_t ms,uint8_t marker){
+    wait_parked();fake_ms=ms;a[25]=marker;assert(r.submit_jpeg(a,sizeof a));wait_pending(r);wait_parked();
+  };
+  auto visible=[&](uint8_t marker){
+    assert(r.has_remote_frame()&&!(image.flags&LV_OBJ_FLAG_HIDDEN)&&image.src->data[0]==marker);
+  };
+  auto hidden=[&](){assert(!r.has_remote_frame()&&(image.flags&LV_OBJ_FLAG_HIDDEN));};
+  assert(r.start());tick(0);tick(12000);
+  hidden();assert(!r.timer&&!r.arm_count&&!first->count&&!ended->count);
+  // The clock wraps while one scheduled callback follows several newer images.
+  constexpr uint32_t start=UINT32_MAX-900;
+  submit(start,11);tick(start);visible(11);
+  for(unsigned n=1;n<=5;++n){
+    refresh_ready(display);submit(start+500*n,11+n);tick(start+500*n);visible(11+n);
+  }
+  assert(r.arm_count==1&&first->count==1&&ended->count==0);
+  tick(start+3000);assert(r.arm_count==2&&r.delay==2500);visible(16);
+  // Admission alone cannot keep an undecodable picture on screen.
+  wait_parked();fake_ms=start+5000;a[10]=40;assert(r.submit_jpeg(a,sizeof a));wait_parked();
+  a[10]=8;assert(r.errors()==1);
+  tick(start+5499);visible(16);
+  tick(start+5500);hidden();assert(ended->count==1&&!r.timer);
+  for(unsigned n=0;n<10;++n)tick(start+12000+n);
+  assert(!r.loop_enabled&&invalidations==6&&ended->count==1&&r.arm_count==2);
+  // The previous LVGL refresh still owns its pixels after expiry.
+  submit(start+13000,22);tick(start+13000);hidden();assert(image.src->data[0]==16);
+  refresh_ready(display);tick(start+13100);visible(22);
+  assert(first->count==2&&r.delay==2900&&r.arm_count==3);
+  refresh_ready(display);
+  // A fresh decoded frame at the deadline wins over a pending timeout.
+  submit(start+15999,33);tick(start+16000);visible(33);
+  assert(first->count==2&&ended->count==1&&r.delay==2999);
+  // A frame blocked past its own deadline cannot restore the old picture.
+  submit(start+16500,44);tick(start+19500);hidden();assert(!r.has_pending());
+  refresh_ready(display);tick(start+19501);hidden();assert(ended->count==2&&!r.timer);
+#ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
+  assert(opens==1&&closes==0&&processes==9);
+#endif
+  r.stop();tick(start+20000);assert(ended->count==2);
+  wait_parked();assert(r.start());submit(start+21000,55);tick(start+21000);visible(55);
+  assert(r.set_active(false));tick(start+21500);hidden();
+  assert(!r.timer&&ended->count==3&&!r.submit_jpeg(a,sizeof a));
+  refresh_ready(display);assert(r.set_active(true));submit(start+22000,66);tick(start+22000);visible(66);
+  tick(start+24000);visible(66);assert(ended->count==3&&first->count==4);
+  r.stop();refresh_ready(display);wait_parked();assert(r.start());
+  submit(start+24500,77);tick(start+24500);visible(77);
+  tick(start+25000);visible(77);assert(first->count==5&&ended->count==4);
+  assert(r.timer&&allocation_count==6);r.on_shutdown();join_tasks();assert(!r.timer);
+  r.release_setup_resources_();return 0;
+ }
+#endif
 #ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
  auto present=[&](uint8_t w,uint8_t h,uint8_t marker,bool accelerated){
    a[8]=h;a[10]=w;a[25]=marker;fake_ms+=500;assert(r.submit_jpeg(a,sizeof a));
@@ -310,6 +388,8 @@ int main(int argc,char**argv){
  for(unsigned n=0;n<1000&&!r.errors();n++)std::this_thread::sleep_for(std::chrono::milliseconds(1));
  assert(r.errors()==1);assert(image.src->data[0]==44);
  const auto stats=r.get_stats();assert(stats.decoded==6&&stats.presented==5&&stats.decode_errors==1);r.dump_state();
+ fake_ms+=12000;r.run_due_timer();r.loop();
+ assert(!r.timer&&!r.arm_count&&r.has_remote_frame()&&!(image.flags&LV_OBJ_FLAG_HIDDEN));
  r.stop();r.loop();assert(!r.has_remote_frame());r.on_shutdown();join_tasks();
  // Hardware shutdown retains display references; the harness releases only after joining everything.
  r.release_setup_resources_();

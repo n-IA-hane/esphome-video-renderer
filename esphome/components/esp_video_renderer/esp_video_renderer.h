@@ -45,6 +45,9 @@ public:
   void set_max_decode_width(uint16_t value) { this->max_decode_width_ = value; }
   void set_max_decode_height(uint16_t value) { this->max_decode_height_ = value; }
   void set_framerate(uint8_t value) { this->framerate_ = value; }
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+  void set_frame_timeout(uint32_t value) { this->frame_timeout_ms_ = value; }
+#endif
   void set_max_jpeg_bytes(size_t value) { this->max_jpeg_bytes_ = value; }
   void set_task_core(int8_t value) { this->task_core_ = value; }
   void set_task_priority(uint8_t value) { this->task_priority_ = value; }
@@ -147,6 +150,13 @@ protected:
   lv_display_t *display_{nullptr};
   lv_image_dsc_t image_descriptor_{};
   uint32_t visible_generation_{0};
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+  static constexpr uint32_t FRAME_TIMEOUT_ID = 1;
+  uint32_t frame_timeout_ms_{0};
+  bool frame_timer_armed_{false};  // Main loop only.
+  void check_frame_timeout_();
+  void cancel_frame_timeout_();
+#endif
   Trigger<> first_frame_trigger_{}, video_ended_trigger_{};
   std::atomic<uint32_t> received_{0}, replaced_{0}, rejected_{0},
       decode_errors_{0};

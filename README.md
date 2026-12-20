@@ -95,6 +95,19 @@ uses the independent GitHub source with the same display fixture. Neither
 example supplies an image source; compilation checks the real renderer and
 display integration without introducing an artificial transport.
 
+### Hide the picture when a live camera pauses
+
+If a caller turns off their camera, the connection can stay open without
+sending another image. Add `frame_timeout: 3s` under `esp_video_renderer` to
+hide the last picture after three seconds. Use `on_video_ended` to return
+to the call controls and `on_first_frame` to show the video again when a
+fresh image arrives. The receiver stays ready throughout the pause.
+
+Choose a timeout longer than the normal gap between pictures, including
+network and decoding delays. A long interruption has the same effect as
+turning the camera off. For still images, omit the option or set it to
+`0s` to keep the last picture until you deactivate the renderer.
+
 ## Configuration and budgets
 
 The following settings and software JPEG lifetime describe `esp_video_renderer`.
@@ -108,14 +121,15 @@ describes the hardware renderer separately.
 | `max_decode_width` | omitted | Optional JPEG input width, multiple of 8, at most 1280 and four times `width`. Sessions default to `width`. |
 | `max_decode_height` | omitted | Optional JPEG input height, multiple of 8, at most 1280 and four times `height`. Sessions default to `height`. |
 | `framerate` | `2` | Configured admission ceiling, 1-60 FPS. Actual decode and display rates depend on the board and workload. |
+| `frame_timeout` | disabled | Hide a live picture after this time without a fresh frame, for example `3s`. Set `0s` to disable. |
 | `max_jpeg_bytes` | `131072` | Bytes in each compressed slot, 4096-524288. |
 | `task_core` | `any` | Worker affinity: `any`, `0` or `1`; the core must exist. |
 | `task_priority` | `5` | FreeRTOS worker priority, 1-24. |
 | `task_stack_size` | `8192` | Bytes, 4096-65536, multiple of 16. |
 | `task_stack_in_psram` | `true` | Reserve the worker stack in PSRAM. |
 | `buffer_in_psram` | `true` | Reserve JPEG slots, RGB surfaces and decoder workspace in PSRAM. |
-| `on_first_frame` | absent | Automation when the session's first image is submitted to LVGL. |
-| `on_video_ended` | absent | Automation delivered in the main loop after deactivation. |
+| `on_first_frame` | absent | Runs when the first image reaches LVGL and when a fresh image arrives after a timeout. |
+| `on_video_ended` | absent | Runs after deactivation. With a timeout enabled, runs once per visible picture sequence when it expires or the renderer is deactivated. |
 
 The decoded area must not exceed 640x480 pixels. Dimensions bound storage, rather
 than requiring every source image to have that exact size. A portrait surface is
@@ -206,9 +220,12 @@ possibly referenced surfaces until reset rather than freeing display memory
 prematurely. Attach the container once from `lvgl.on_boot` and keep it alive for
 the renderer's lifetime.
 
-`on_first_frame` indicates submission to LVGL, and `on_video_ended` follows
-deactivation in the main loop. Your automations can change pages or apply other
-application policy. `get_stats()` exposes admitted, replaced and rejected frames,
+The optional timeout measures the age of the image submitted to LVGL from
+its local arrival time. A rejected or undecodable image cannot prolong the
+display. One scheduled check follows the latest visible frame. It stops
+when the picture disappears. Builds without the option omit the timer code.
+
+`get_stats()` exposes admitted, replaced and rejected frames,
 decodes, errors, LVGL submissions, maximum decode elapsed time and maximum frame
 age at submission. `dump_state()` logs these counters at INFO on demand. Elapsed
 decode time includes scheduling; it is not exclusive CPU time. Submission counts

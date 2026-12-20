@@ -144,8 +144,15 @@ bool EspVideoRenderer::set_active(bool active) {
 #ifdef USE_ESP_VIDEO_RENDERER_NEW_JPEG
     xTaskNotifyGive(this->worker_handle_);
 #endif
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+    // An expired picture has already notified the application.
+    const bool visible = this->visible_.exchange(false, std::memory_order_acq_rel);
+    if (visible || this->frame_timeout_ms_ == 0)
+      this->ended_pending_.store(true, std::memory_order_release);
+#else
     this->visible_.store(false, std::memory_order_release);
     this->ended_pending_.store(true, std::memory_order_release);
+#endif
   }
   // Workers carry their own generation. Even with a contended mutex they can
   // neither publish old decoded data nor revive the previous session.
@@ -367,6 +374,37 @@ void EspVideoRenderer::refresh_ready_(lv_event_t *event) {
     renderer->enable_loop_soon_any_context();
 }
 
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+void EspVideoRenderer::cancel_frame_timeout_() {
+  if (this->frame_timer_armed_) {
+    this->cancel_timeout(FRAME_TIMEOUT_ID);
+    this->frame_timer_armed_ = false;
+  }
+}
+
+void EspVideoRenderer::check_frame_timeout_() {
+  if (this->frame_timeout_ms_ == 0 || this->frame_timer_armed_ ||
+      !this->has_remote_frame() ||
+      this->visible_generation_ != this->generation_.load(std::memory_order_acquire))
+    return;
+
+  // Only the main loop changes the front surface. A timer wakes this loop
+  // once to inspect the latest picture after any pending handoff.
+  const uint32_t age = millis() - this->surfaces_[this->front_surface_].received_ms;
+  if (age < this->frame_timeout_ms_) {
+    this->frame_timer_armed_ = true;
+    this->set_timeout(FRAME_TIMEOUT_ID, this->frame_timeout_ms_ - age, [this]() {
+      this->frame_timer_armed_ = false;
+      this->enable_loop();
+    });
+  } else if (this->visible_.exchange(false, std::memory_order_acq_rel)) {
+    // Keep the receiver active and the front pixels leased until REFR_READY.
+    lv_obj_add_flag(this->image_, LV_OBJ_FLAG_HIDDEN);
+    this->video_ended_trigger_.trigger();
+  }
+}
+#endif
+
 void EspVideoRenderer::loop() {
   this->disable_loop();
   if (this->image_ == nullptr)
@@ -374,6 +412,9 @@ void EspVideoRenderer::loop() {
   const uint32_t generation = this->generation_.load(std::memory_order_acquire);
   if (!this->active_.load(std::memory_order_acquire) ||
       this->visible_generation_ != generation) {
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+    this->cancel_frame_timeout_();
+#endif
     lv_obj_add_flag(this->image_, LV_OBJ_FLAG_HIDDEN);
     this->visible_.store(false, std::memory_order_release);
   }
@@ -383,9 +424,18 @@ void EspVideoRenderer::loop() {
     this->enable_loop_soon_any_context();
     return;
   }
-  const int pending = this->pending_surface_;
+  int pending = this->pending_surface_;
   bool first = false;
   bool consumed = false;
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+  // A slow decode or display refresh must not bring an expired picture back.
+  if (pending >= 0 && this->frame_timeout_ms_ != 0 &&
+      millis() - this->surfaces_[pending].received_ms >= this->frame_timeout_ms_) {
+    this->pending_surface_ = -1;
+    pending = -1;
+    consumed = true;
+  }
+#endif
   if (pending >= 0 && this->active_.load(std::memory_order_acquire) &&
       this->surfaces_[pending].generation ==
           this->generation_.load(std::memory_order_acquire) &&
@@ -417,6 +467,9 @@ void EspVideoRenderer::loop() {
   xSemaphoreGive(this->mutex_);
   if (first)
     this->first_frame_trigger_.trigger();
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+  this->check_frame_timeout_();
+#endif
   if (consumed && this->worker_handle_ != nullptr &&
       !this->stopping_.load(std::memory_order_acquire))
     xTaskNotifyGive(this->worker_handle_);
@@ -476,6 +529,9 @@ void EspVideoRenderer::dump_config() {
 }
 
 void EspVideoRenderer::on_shutdown() {
+#ifdef USE_ESP_VIDEO_RENDERER_FRAME_TIMEOUT
+  this->cancel_frame_timeout_();
+#endif
   this->stop();
   this->stopping_.store(true, std::memory_order_release);
   if (this->worker_handle_ != nullptr) {
