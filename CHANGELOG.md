@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026.12.2-dev
+## 2026.12.2
 
 - Add an optional [frame timeout](README.md#hide-the-picture-when-a-live-camera-pauses)
   to the software JPEG renderer. A paused camera can now give the screen
